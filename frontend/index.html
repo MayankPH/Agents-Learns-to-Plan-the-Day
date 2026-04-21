@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RL Task Planner</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-color: #0d1117;
+            --panel-bg: #161b22;
+            --accent-color: #00f5ff;
+            --text-color: #c9d1d9;
+            --border-color: #30363d;
+            --success-color: #2ea043;
+            --danger-color: #f85149;
+            --warning-color: #d29922;
+            --font-main: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+            --font-mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: var(--font-main);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        h1, h2, h3 {
+            color: #ffffff;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1200px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        .header {
+            grid-column: 1 / -1;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px;
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            box-shadow: 0 0 15px rgba(0, 245, 255, 0.1);
+        }
+
+        .header h1 {
+            margin: 0;
+            background: linear-gradient(90deg, #00f5ff, #8a2be2);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .panel {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            transition: box-shadow 0.3s;
+        }
+
+        .panel:hover {
+            box-shadow: 0 0 10px rgba(0, 245, 255, 0.2);
+        }
+
+        .task-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-top: 20px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .task-card {
+            background: #21262d;
+            border-left: 4px solid var(--warning-color);
+            padding: 15px;
+            border-radius: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .task-card.completed {
+            border-left-color: var(--success-color);
+            opacity: 0.8;
+        }
+
+        .task-card.missed {
+            border-left-color: var(--danger-color);
+            opacity: 0.8;
+        }
+
+        button {
+            background: #21262d;
+            color: var(--text-color);
+            border: 1px solid var(--border-color);
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-weight: bold;
+        }
+
+        button:hover {
+            background: var(--accent-color);
+            color: #000;
+            border-color: var(--accent-color);
+        }
+
+        input, select {
+            background: #0d1117;
+            color: #fff;
+            border: 1px solid var(--border-color);
+            padding: 8px;
+            border-radius: 4px;
+            margin-bottom: 10px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        .badge {
+            padding: 2px 6px;
+            border-radius: 10px;
+            font-size: 0.8em;
+            background: #30363d;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-family: var(--font-mono);
+            font-size: 0.9em;
+        }
+
+        th, td {
+            padding: 8px;
+            text-align: left;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .footer {
+            grid-column: 1 / -1;
+            display: flex;
+            justify-content: space-between;
+            margin-top: 20px;
+            padding: 20px;
+            background: var(--panel-bg);
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+        }
+
+        .mono {
+            font-family: var(--font-mono);
+            color: var(--accent-color);
+        }
+
+        .progress-bar-bg {
+            background: #30363d;
+            height: 10px;
+            border-radius: 5px;
+            overflow: hidden;
+            margin-top: 10px;
+        }
+
+        .progress-bar-fill {
+            height: 100%;
+            background: var(--accent-color);
+            width: 0%;
+            transition: width 0.3s;
+        }
+
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <!-- 1. HEADER BAR -->
+        <div class="header">
+            <h1>RL Task Planner</h1>
+            <div>
+                <span style="margin-right: 20px;">Current Time: <span id="clock" class="mono">--:--</span></span>
+                <span id="agent-status" class="badge" style="background: var(--warning-color); color: #000;">Untrained</span>
+            </div>
+        </div>
+
+        <!-- 2. TASK PANEL -->
+        <div class="panel">
+            <h2>Tasks</h2>
+            
+            <div style="background: #21262d; padding: 15px; border-radius: 6px; margin-bottom: 15px;">
+                <div class="form-group">
+                    <input type="text" id="task-name" placeholder="Task Name">
+                </div>
+                <div style="display: flex; gap: 10px;">
+                    <select id="task-priority">
+                        <option value="1">Priority 1 (Low)</option>
+                        <option value="2">Priority 2</option>
+                        <option value="3" selected>Priority 3 (Med)</option>
+                        <option value="4">Priority 4</option>
+                        <option value="5">Priority 5 (High)</option>
+                    </select>
+                    <input type="number" id="task-duration" placeholder="Duration (h)" min="1" max="4" value="1">
+                </div>
+                <div style="display: flex; gap: 10px;">
+                    <input type="time" id="task-deadline">
+                    <select id="task-category">
+                        <option value="work">Work</option>
+                        <option value="personal">Personal</option>
+                        <option value="health">Health</option>
+                        <option value="learning">Learning</option>
+                    </select>
+                </div>
+                <button onclick="addTask()" style="width: 100%;">Add Task</button>
+            </div>
+
+            <div style="display: flex; justify-content: space-between; font-size: 0.9em;">
+                <span style="color: var(--warning-color)">Pending: <span id="pending-count">0</span></span>
+                <span style="color: var(--success-color)">Completed: <span id="completed-count">0</span></span>
+                <span style="color: var(--danger-color)">Missed: <span id="missed-count">0</span></span>
+            </div>
+
+            <div class="task-list" id="task-list">
+                <!-- Task cards will be injected here -->
+            </div>
+        </div>
+
+        <!-- RIGHT COLUMN -->
+        <div style="display: flex; flex-direction: column; gap: 20px;">
+            
+            <!-- 3. AGENT PANEL -->
+            <div class="panel">
+                <h2>Agent Training & Recommendation</h2>
+                
+                <div style="margin-bottom: 20px; border-bottom: 1px solid var(--border-color); padding-bottom: 20px;">
+                    <div style="margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid var(--border-color);">
+                        <div style="font-size: 0.9em; margin-bottom: 5px; color: #8b949e;">Working Hours (Free Slots)</div>
+                        <div style="display: flex; gap: 10px; margin-bottom: 15px;">
+                            <input type="number" id="slot-start" value="9" min="0" max="23" placeholder="Start Hour (0-23)" title="Start Hour">
+                            <input type="number" id="slot-end" value="17" min="1" max="24" placeholder="End Hour (1-24)" title="End Hour">
+                        </div>
+                        <div style="font-size: 0.9em; margin-bottom: 5px; color: #8b949e;">Training Parameters</div>
+                        <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 15px;">
+                            <input type="number" id="train-episodes" value="200" title="Total Epochs/Episodes" style="width: 50%;">
+                            <input type="number" id="decay-rate" value="0.995" step="0.001" min="0.8" max="1.0" title="Epsilon Decay Rate" style="width: 50%;">
+                        </div>
+                        <button onclick="trainAgent()" style="width: 100%;">Train Agent</button>
+                    </div>
+                    
+                    <div style="margin-top: 15px; padding: 15px; background: #21262d; border-radius: 6px; display: none;" id="live-dashboard">
+                        <div style="display: flex; justify-content: space-between; font-size: 0.9em; margin-bottom: 5px;">
+                            <span style="color: var(--accent-color); font-weight: bold;">Live Training Dashboard</span>
+                            <span class="mono">Progress: <span id="train-progress">0%</span></span>
+                        </div>
+                        <div class="progress-bar-bg" style="margin-top: 5px; margin-bottom: 15px; height: 6px;">
+                            <div id="train-progress-fill" class="progress-bar-fill" style="width: 0%; background: linear-gradient(90deg, #00f5ff, #8a2be2);"></div>
+                        </div>
+                        
+                        <div style="position: relative; height: 160px; width: 100%;">
+                            <canvas id="rewardChart"></canvas>
+                        </div>
+                        
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 15px; font-size: 0.85em;">
+                            <div style="background: #0d1117; padding: 8px; border-radius: 4px; border-left: 2px solid #00f5ff;">
+                                <div style="color: #8b949e; font-size: 0.9em;">Epsilon (Exploration)</div>
+                                <div class="mono" id="stat-epsilon" style="font-size: 1.2em; color: #fff;">1.000</div>
+                            </div>
+                            <div style="background: #0d1117; padding: 8px; border-radius: 4px; border-left: 2px solid #8a2be2;">
+                                <div style="color: #8b949e; font-size: 0.9em;">Learned Q-Values</div>
+                                <div class="mono" id="stat-q-knowledge" style="font-size: 1.2em; color: #fff;">0</div>
+                            </div>
+                            <div style="background: #0d1117; padding: 8px; border-radius: 4px; border-left: 2px solid var(--success-color);">
+                                <div style="color: #8b949e; font-size: 0.9em;">Avg Reward</div>
+                                <div class="mono" id="stat-reward" style="font-size: 1.2em; color: #fff;">0.0</div>
+                            </div>
+                            <div style="background: #0d1117; padding: 8px; border-radius: 4px; border-left: 2px solid var(--warning-color);">
+                                <div style="color: #8b949e; font-size: 0.9em;">Improvement</div>
+                                <div class="mono"><span id="stat-improvement">0.0</span>%</div>
+                            </div>
+                        </div>
+                        
+                        <div style="margin-top: 15px; padding: 10px; background: rgba(0, 245, 255, 0.1); border-radius: 4px; border: 1px dashed rgba(0, 245, 255, 0.3); font-size: 0.85em;">
+                            <strong>🤖 AI Brain:</strong> <span id="agent-explain-text">Ready to train.</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <button onclick="getRecommendation()" style="width: 100%; border-color: var(--accent-color); color: var(--accent-color);">Get Recommendation</button>
+                    
+                    <div id="recommendation-result" style="margin-top: 15px; background: #21262d; padding: 15px; border-radius: 6px; display: none;">
+                        <h3 id="rec-action" style="margin-top: 0; color: var(--accent-color);">--</h3>
+                        <p id="rec-reasoning" style="font-size: 0.9em;">--</p>
+                        
+                        <div style="font-size: 0.8em; color: #8b949e; margin-bottom: 5px;">Confidence</div>
+                        <div class="progress-bar-bg" style="margin-top: 0;">
+                            <div id="rec-confidence" class="progress-bar-fill"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. SIMULATION PANEL -->
+            <div class="panel">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <h2>Simulation</h2>
+                    <button onclick="simulateDay()">Simulate Full Day</button>
+                </div>
+                
+                <div style="max-height: 250px; overflow-y: auto; margin-top: 15px;">
+                    <table id="simulation-table">
+                        <thead>
+                            <tr>
+                                <th>Hour</th>
+                                <th>Action</th>
+                                <th>Energy</th>
+                                <th>Reward</th>
+                                <th>Total</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <!-- Timeline injected here -->
+                        </tbody>
+                    </table>
+                </div>
+                <div style="margin-top: 15px; display: flex; justify-content: space-between; font-size: 0.9em;" class="mono">
+                    <span>Total Reward: <span id="sim-total-reward">0</span></span>
+                    <span>Completed: <span id="sim-completed">0</span></span>
+                    <span>Missed: <span id="sim-missed">0</span></span>
+                </div>
+            </div>
+            
+        </div>
+
+        <!-- 5. FOOTER -->
+        <div class="footer">
+            <div style="display: flex; gap: 15px;">
+                <button onclick="resetAgent()" style="border-color: var(--danger-color); color: var(--danger-color);">Reset Agent</button>
+                <button onclick="resetDay()" style="border-color: var(--warning-color); color: var(--warning-color);">Reset Day</button>
+            </div>
+            <div class="mono" style="text-align: right;">
+                <div>Q-Table Size: <span id="q-size">0</span></div>
+                <div>Total Episodes: <span id="total-episodes">0</span></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://127.0.0.1:5000/api';
+        let chartInstance = null;
+
+        // Clock Update
+        function updateClock() {
+            const d = new Date();
+            const hh = d.getHours().toString().padStart(2, '0');
+            const mm = d.getMinutes().toString().padStart(2, '0');
+            document.getElementById('clock').innerText = hh + ':' + mm;
+        }
+        setInterval(updateClock, 1000);
+        updateClock();
+
+        async function fetchAPI(endpoint, method = 'GET', body = null) {
+            const options = {
+                method,
+                headers: { 'Content-Type': 'application/json' }
+            };
+            if (body) options.body = JSON.stringify(body);
+            try {
+                const res = await fetch(API_BASE + endpoint, options);
+                return res.json();
+            } catch (err) {
+                console.error("API error:", err);
+                return null;
+            }
+        }
+
+        async function loadTasks() {
+            const data = await fetchAPI('/tasks');
+            if (!data) return;
+            
+            document.getElementById('pending-count').innerText = data.stats.pending;
+            document.getElementById('completed-count').innerText = data.stats.completed;
+            document.getElementById('missed-count').innerText = data.stats.missed;
+
+            const list = document.getElementById('task-list');
+            list.innerHTML = '';
+            
+            data.all.forEach(task => {
+                const isCompleted = task.status === 'completed';
+                const isMissed = task.status === 'missed';
+                
+                let html = `
+                <div class="task-card ${isCompleted ? 'completed' : isMissed ? 'missed' : ''}">
+                    <div>
+                        <div style="font-weight: bold; margin-bottom: 5px;">${task.name} <span class="badge">P${task.priority}</span></div>
+                        <div style="font-size: 0.8em; color: #8b949e;">
+                            DL: ${task.deadline || 'None'} | ${task.duration}h | ${task.category}
+                        </div>
+                    </div>
+                    <div style="display: flex; gap: 5px;">
+                        ${task.status === 'pending' ? "<button style=\"background: var(--success-color); border: none; padding: 4px 8px;\" onclick=\"completeTask('" + task.id + "')\">✓</button>" : ''}
+                        <button style="background: var(--danger-color); border: none; padding: 4px 8px;" onclick="deleteTask('${task.id}')">✗</button>
+                    </div>
+                </div>`;
+                list.innerHTML += html;
+            });
+        }
+
+        async function loadStats() {
+            const stats = await fetchAPI('/agent/stats');
+            if (!stats) return;
+            
+            document.getElementById('stat-epsilon').innerText = stats.epsilon.toFixed(3);
+            document.getElementById('stat-reward').innerText = stats.avg_reward.toFixed(1);
+            
+            let qsize = stats.q_table_shape ? stats.q_table_shape.join(' × ') : '0';
+            document.getElementById('q-size').innerText = qsize;
+            document.getElementById('total-episodes').innerText = stats.total_episodes;
+
+            const statusBadge = document.getElementById('agent-status');
+            if (stats.model_saved || stats.total_episodes > 0) {
+                statusBadge.innerText = 'Ready';
+                statusBadge.style.background = 'var(--success-color)';
+                statusBadge.style.color = '#fff';
+            } else {
+                statusBadge.innerText = 'Untrained';
+                statusBadge.style.background = 'var(--warning-color)';
+                statusBadge.style.color = '#000';
+            }
+        }
+
+        async function addTask() {
+            const name = document.getElementById('task-name').value;
+            if(!name) return alert('Task name required');
+
+            await fetchAPI('/tasks', 'POST', {
+                name: name,
+                priority: parseInt(document.getElementById('task-priority').value),
+                duration: parseInt(document.getElementById('task-duration').value),
+                deadline: document.getElementById('task-deadline').value || null,
+                category: document.getElementById('task-category').value
+            });
+            
+            document.getElementById('task-name').value = '';
+            document.getElementById('task-deadline').value = '';
+            
+            loadTasks();
+        }
+
+        async function completeTask(id) {
+            await fetchAPI(`/tasks/${id}/complete`, 'POST');
+            loadTasks();
+        }
+
+        async function deleteTask(id) {
+            await fetchAPI(`/tasks/${id}`, 'DELETE');
+            loadTasks();
+        }
+
+        async function resetDay() {
+            await fetchAPI('/tasks/reset_day', 'POST');
+            loadTasks();
+        }
+
+        async function resetAgent() {
+            if(confirm("Are you sure you want to reset the agent's memory?")) {
+                await fetchAPI('/agent/reset', 'POST');
+                loadStats();
+                if(chartInstance) chartInstance.destroy();
+                document.getElementById('rewardChart').style.display = 'none';
+            }
+        }
+
+        let globalRewards = [];
+        let globalEpsilons = [];
+        
+        async function trainAgent() {
+            const totalEpisodes = parseInt(document.getElementById('train-episodes').value);
+            const statusBadge = document.getElementById('agent-status');
+            const dashboard = document.getElementById('live-dashboard');
+            
+            dashboard.style.display = 'block';
+            statusBadge.innerText = 'Training Live...';
+            statusBadge.style.background = 'var(--warning-color)';
+            
+            document.getElementById('train-progress-fill').style.width = '0%';
+            document.getElementById('train-progress').innerText = '0%';
+            
+            globalRewards = [];
+            globalEpsilons = [];
+            
+            if(chartInstance) chartInstance.destroy();
+            const ctx = document.getElementById('rewardChart').getContext('2d');
+            chartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [
+                        { label: 'Reward', data: globalRewards, borderColor: '#00f5ff', tension: 0.3, pointRadius: 0, yAxisID: 'y' },
+                        { label: 'Epsilon (Exploration Rate)', data: globalEpsilons, borderColor: '#8a2be2', tension: 0.3, pointRadius: 0, yAxisID: 'y1' }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false, animation: { duration: 0 },
+                    scales: {
+                        x: { display: false },
+                        y: { type: 'linear', display: true, position: 'left', grid: { color: '#30363d' }, ticks: { color: '#c9d1d9' } },
+                        y1: { type: 'linear', display: true, position: 'right', grid: { drawOnChartArea: false }, ticks: { color: '#8a2be2' }, min: 0, max: 1 }
+                    },
+                    plugins: { legend: { display: true, labels: { color: '#c9d1d9' } } }
+                }
+            });
+
+            const chunkSize = Math.max(1, Math.floor(totalEpisodes / 20));
+            let completed = 0;
+            
+            while(completed < totalEpisodes) {
+                const startHour = parseInt(document.getElementById('slot-start').value || '9');
+                const endHour = parseInt(document.getElementById('slot-end').value || '17');
+                const decayRate = parseFloat(document.getElementById('decay-rate').value || '0.995');
+                const currentBatch = Math.min(chunkSize, totalEpisodes - completed);
+                const isFirstBatch = (completed === 0);
+                
+                const res = await fetchAPI('/train', 'POST', { 
+                    episodes: currentBatch, 
+                    start_time: startHour, 
+                    end_time: endHour, 
+                    decay_rate: decayRate,
+                    reset_epsilon: isFirstBatch
+                });
+                if(!res) break;
+                
+                completed += currentBatch;
+                
+                // Update Arrays smoothly
+                res.rewards.forEach(r => globalRewards.push(r));
+                if (res.epsilons) {
+                    res.epsilons.forEach(e => globalEpsilons.push(e));
+                } else {
+                    for(let i=0; i<currentBatch; i++) globalEpsilons.push(res.epsilon);
+                }
+                
+                chartInstance.data.labels = Array.from({length: globalRewards.length}, (_, i) => i + 1);
+                chartInstance.update();
+                
+                // Update UI Stats
+                document.getElementById('stat-epsilon').innerText = res.epsilon.toFixed(3);
+                document.getElementById('stat-reward').innerText = res.avg_reward.toFixed(1);
+                document.getElementById('stat-improvement').innerText = res.improvement.toFixed(1);
+                if (res.non_zero_q_values !== undefined) {
+                    document.getElementById('stat-q-knowledge').innerText = res.non_zero_q_values;
+                }
+                
+                const pct = Math.floor((completed / totalEpisodes) * 100);
+                document.getElementById('train-progress-fill').style.width = pct + '%';
+                document.getElementById('train-progress').innerText = pct + '%';
+                
+                // Explainability Logic
+                const explainText = document.getElementById('agent-explain-text');
+                if (res.epsilon > 0.7) {
+                    explainText.innerHTML = "Agent is exploring randomly to discover the environment and consequences of actions.";
+                } else if (res.epsilon > 0.3) {
+                    explainText.innerHTML = "Agent is learning! Balancing random exploration with known good strategies based on Q-values.";
+                } else {
+                    explainText.innerHTML = "Agent is solidifying its knowledge and heavily exploiting the best tasks to maximize rewards.";
+                }
+                
+                // Yield thread to allow UI to paint
+                await new Promise(r => setTimeout(r, 50));
+            }
+            
+            document.getElementById('agent-explain-text').innerHTML = "✅ Training Complete! The Agent's Q-Table is primed and ready.";
+            loadStats();
+        }
+
+        async function getRecommendation() {
+            const startHour = parseInt(document.getElementById('slot-start').value || '9');
+            const endHour = parseInt(document.getElementById('slot-end').value || '17');
+            const res = await fetchAPI('/recommend', 'POST', { start_time: startHour, end_time: endHour });
+            if(!res) return;
+            
+            const div = document.getElementById('recommendation-result');
+            div.style.display = 'block';
+            
+            const actionEl = document.getElementById('rec-action');
+            if(res.action_type === 'break') {
+                actionEl.innerText = '☕ Take a Break';
+            } else {
+                actionEl.innerText = '💼 Work: ' + res.task_name;
+            }
+            
+            document.getElementById('rec-reasoning').innerText = res.reasoning;
+            document.getElementById('rec-confidence').style.width = (res.confidence * 100) + '%';
+        }
+
+        async function simulateDay() {
+            const startHour = parseInt(document.getElementById('slot-start').value || '9');
+            const endHour = parseInt(document.getElementById('slot-end').value || '17');
+            const res = await fetchAPI('/simulate/day', 'POST', { start_time: startHour, end_time: endHour });
+            if(!res) return;
+            
+            const tbody = document.querySelector('#simulation-table tbody');
+            tbody.innerHTML = '';
+            
+            res.timeline.forEach(step => {
+                let color = step.action.includes('Break') ? 'var(--accent-color)' : 'var(--success-color)';
+                if(step.reward < 0) color = 'var(--danger-color)';
+                
+                tbody.innerHTML += `
+                <tr style="color: ${color}">
+                    <td>${step.hour}:00 - ${step.hour + step.duration}:00</td>
+                    <td>${step.action}</td>
+                    <td>${'⚡'.repeat(step.energy)}</td>
+                    <td>${step.reward > 0 ? '+'+step.reward : step.reward}</td>
+                    <td>${step.cumulative_reward}</td>
+                </tr>`;
+            });
+            
+            document.getElementById('sim-total-reward').innerText = res.total_reward;
+            document.getElementById('sim-completed').innerText = res.tasks_completed;
+            document.getElementById('sim-missed').innerText = res.tasks_missed;
+        }
+
+        // Init
+        loadTasks();
+        loadStats();
+
+    </script>
+</body>
+</html>
